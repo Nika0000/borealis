@@ -1632,9 +1632,9 @@ class View
     void setClickAlpha(float a) { this->m_clickAlpha = a; }
 
     /**
-     * Sets the hover overlay alpha independently of the click animation.
+     * Sets the hover overlay alpha immediately and clears any click fade when hover ends.
      */
-    void setHoverAlpha(float a) { this->m_hoverAlpha = a; }
+    void setHoverAlpha(float a);
 
     /**
      * Forces this view and its children to use

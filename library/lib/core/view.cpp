@@ -267,6 +267,16 @@ void View::frameHighlight(FrameContext* ctx)
 
 void View::resetClickAnimation() { this->m_clickAlpha.stop(); }
 
+void View::setHoverAlpha(float a)
+{
+    const bool hoverEnded = this->m_hoverAlpha > 0.0f && a <= 0.0f;
+    this->m_hoverAlpha    = a;
+
+    // A click pulse must not leave a fading trail behind the pointer.
+    if (hoverEnded)
+        this->m_clickAlpha.reset(0.0f);
+}
+
 void View::playClickAnimation(bool reverse, bool animateBack, bool force)
 {
     if (m_hideClickAnimation && !force)
@@ -288,7 +298,7 @@ void View::playClickAnimation(bool reverse, bool animateBack, bool force)
     this->m_clickAlpha.setEndCallback(
         [this, reverse, animateBack](bool finished)
         {
-            if (reverse || !animateBack || Application::getInputType() == InputType::TOUCH)
+            if (!finished || reverse || !animateBack || Application::getInputType() == InputType::TOUCH)
                 return;
 
             this->playClickAnimation(true);

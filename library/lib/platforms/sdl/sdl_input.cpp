@@ -598,6 +598,13 @@ SDLInputManager::SDLInputManager(SDL_Window* window) : window(window)
 
 SDLInputManager::~SDLInputManager()
 {
+    SDL_SetCursor(SDL_GetDefaultCursor());
+    for (SDL_Cursor* cursor : cursors)
+    {
+        if (cursor)
+            SDL_DestroyCursor(cursor);
+    }
+
     for (auto i : controllers)
     {
         SDL_CloseGamepad(i.second.second);
@@ -655,7 +662,7 @@ void SDLInputManager::updateUnifiedControllerState(ControllerState* state)
 
     // Add keyboard keys on top of gamepad buttons, except while inline text input owns the keyboard
     // (arrows and letters are text/caret input there, not navigation or actions)
-    ImeManager* ime            = Application::getImeManager();
+    ImeManager* ime           = Application::getImeManager();
     const bool keyboardIsText = ime && ime->isInlineTextActive();
     for (size_t i = 2; i < SDL_GAMEPAD_BUTTON_MAX && !keyboardIsText; i++)
     {
@@ -785,8 +792,15 @@ void SDLInputManager::setPointerLock(bool lock)
 
 void SDLInputManager::setCursorType(CursorType type)
 {
-    SDL_Cursor* cursor = SDL_CreateSystemCursor((SDL_SystemCursor) type);
-    SDL_SetCursor(cursor);
+    if (type < CURSOR_DEFAULT || type >= _CURSOR_MAX)
+        return;
+
+    SDL_Cursor*& cursor = cursors[type];
+    if (!cursor)
+        cursor = SDL_CreateSystemCursor(static_cast<SDL_SystemCursor>(type));
+
+    if (cursor && SDL_GetCursor() != cursor)
+        SDL_SetCursor(cursor);
 }
 
 void SDLInputManager::runloopStart()

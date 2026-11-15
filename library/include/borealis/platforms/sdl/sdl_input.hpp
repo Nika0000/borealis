@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <array>
 #include <borealis/core/input.hpp>
 
 namespace brls
@@ -54,6 +55,8 @@ class SDLInputManager : public InputManager
     Point pointerOffset;
     Point pointerOffsetBuffer;
     bool pointerLocked = false;
+
+    std::array<SDL_Cursor*, _CURSOR_MAX> cursors { };
 
     SDL_Window* window;
 };
