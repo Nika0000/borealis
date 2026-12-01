@@ -927,7 +927,7 @@ bool Application::popActivity(TransitionAnimation animation, const std::function
                 View* newFocus = Application::focusStack.back();
                 Activity* top  = Application::activitiesStack.empty() ? nullptr : Application::activitiesStack.back();
 
-                if (!top || newFocus->getParentActivity() == top)
+                if (newFocus && (!top || newFocus->getParentActivity() == top))
                 {
                     Application::giveFocus(newFocus);
                 }
@@ -1120,6 +1120,13 @@ void Application::tryDeinitFirstResponder(View* view)
     {
         currentMouseState.view->interruptGestures(false);
         currentMouseState.view = nullptr;
+    }
+
+    // Null out dangling saved focus; keep the slot so push/pop stay paired per activity.
+    for (View*& saved : focusStack)
+    {
+        if (saved == view)
+            saved = nullptr;
     }
 }
 
