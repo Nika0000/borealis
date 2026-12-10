@@ -230,6 +230,27 @@ static bool sdlWindowEventWatcher(void* data, SDL_Event* event)
     return true;
 }
 
+bool SDLVideoContext::initVideo()
+{
+    SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "1");
+#if defined(__APPLE__) && !defined(IOS)
+    // covers the entire screen including the notch.
+    SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, "0");
+    SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_MENU_VISIBILITY, "0");
+#endif
+
+    return SDL_Init(SDL_INIT_VIDEO);
+}
+
+bool SDLVideoContext::getPrimaryDisplayBounds(SDL_Rect& bounds, SDL_Rect& usableBounds)
+{
+    if (!initVideo())
+        return false;
+
+    const SDL_DisplayID display = SDL_GetPrimaryDisplay();
+    return display != 0 && SDL_GetDisplayBounds(display, &bounds) && SDL_GetDisplayUsableBounds(display, &usableBounds);
+}
+
 SDLVideoContext::SDLVideoContext(const std::string& title, uint32_t windowWidth, uint32_t windowHeight, float windowXPos, float windowYPos)
 {
 #ifdef __PSV__
@@ -267,14 +288,7 @@ SDLVideoContext::SDLVideoContext(const std::string& title, uint32_t windowWidth,
     PVRSRVCreateVirtualAppHint(&hint);
 #endif
 
-    SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "1");
-#if defined(__APPLE__) && !defined(IOS)
-    // covers the entire screen including the notch.
-    SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, "0");
-    SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_MENU_VISIBILITY, "0");
-#endif
-
-    if (!SDL_Init(SDL_INIT_VIDEO))
+    if (!initVideo())
     {
         Logger::error("sdl: failed to initialize");
         return;

@@ -48,6 +48,21 @@ class SDLVideoContext : public VideoContext
     void setSwapInterval(int interval) override;
     double getScaleFactor() override;
 
+    /**
+     * Initializes SDL's video subsystem with the hints borealis relies on.
+     * Reference counted by SDL, so it may be called before the window exists
+     * (e.g. to query displays) and again by the constructor.
+     */
+    static bool initVideo();
+
+    /**
+     * Queries the primary display in window coordinates.
+     * @param bounds full display rectangle
+     * @param usableBounds rectangle excluding taskbars, docks and menu bars
+     * @return false if SDL or the display could not be queried
+     */
+    static bool getPrimaryDisplayBounds(SDL_Rect& bounds, SDL_Rect& usableBounds);
+
     /** Returns the underlying SDL window handle. */
     SDL_Window* getSDLWindow();
 
