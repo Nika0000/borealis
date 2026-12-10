@@ -223,6 +223,24 @@ bool VulkanContext::createSurface()
     return true;
 }
 
+VulkanFrameContext VulkanContext::getFrameContext() const
+{
+    VulkanFrameContext ctx;
+    ctx.physicalDevice        = m_physicalDevice;
+    ctx.device                = m_device;
+    ctx.graphicsQueue         = m_graphicsQueue;
+    ctx.graphicsQueueFamily   = m_graphicsQueueFamilyIndex;
+    ctx.commandBuffer         = m_frameStarted ? m_commandBuffers[m_currentFrame] : VK_NULL_HANDLE;
+    ctx.frameIndex            = m_currentFrame;
+    ctx.framesInFlight        = MAX_FRAMES_IN_FLIGHT;
+    ctx.colorFormat           = m_swapchainFormat;
+    ctx.depthStencilFormat    = m_depthFormat;
+    ctx.extent                = m_swapchainExtent;
+    ctx.memoryProperties      = &m_memoryProperties;
+    ctx.androidHardwareBuffer = m_enableAndroidHardwareBuffer;
+    return ctx;
+}
+
 VKNVGCreateInfo VulkanContext::createVKInfo()
 {
     VKNVGCreateInfo vkCreateInfo;
@@ -358,8 +376,15 @@ bool VulkanContext::selectPhysicalDevice()
     m_enableDynamicState  = false;
     m_enableDynamicState3 = false;
 
+    bool hasAhb     = false;
+    bool hasForeign = false;
+
     for (uint32_t i = 0; i < extCount; i++)
     {
+        if (strcmp("VK_ANDROID_external_memory_android_hardware_buffer", availableExts[i].extensionName) == 0)
+            hasAhb = true;
+        if (strcmp("VK_EXT_queue_family_foreign", availableExts[i].extensionName) == 0)
+            hasForeign = true;
         if (strcmp(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME, availableExts[i].extensionName) == 0)
         {
             m_enableDynamicState  = true;
@@ -372,6 +397,8 @@ bool VulkanContext::selectPhysicalDevice()
             m_nvgExt.colorWriteMask     = extendedDynamicState3Features.extendedDynamicState3ColorWriteMask;
         }
     }
+
+    m_hasAndroidHardwareBuffer = hasAhb && hasForeign;
 
     Logger::debug(
         "Vulkan: ext.dynamicState={} ext.colorBlendEquation={} ext.colorWriteMask={}",
@@ -420,8 +447,13 @@ bool VulkanContext::createLogicalDevice()
     synchronization2Features.synchronization2                         = VK_TRUE;
     dynamicRenderingFeatures.pNext                                    = &synchronization2Features;
 
+    // Needed to sample AHardwareBuffer-backed images with an external format. Core in 1.1, so it is queried
+    // unconditionally and only kept enabled together with the extensions below.
+    VkPhysicalDeviceSamplerYcbcrConversionFeatures ycbcrFeatures = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SAMPLER_YCBCR_CONVERSION_FEATURES };
+    ycbcrFeatures.pNext                                          = &dynamicRenderingFeatures;
+
     VkPhysicalDeviceFeatures2 physicalDeviceFeatures2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
-    physicalDeviceFeatures2.pNext                     = &dynamicRenderingFeatures;
+    physicalDeviceFeatures2.pNext                     = &ycbcrFeatures;
 
     if (m_enableDynamicState)
     {
@@ -433,6 +465,14 @@ bool VulkanContext::createLogicalDevice()
     vkGetPhysicalDeviceFeatures2(m_physicalDevice, &physicalDeviceFeatures2);
     dynamicRenderingFeatures.dynamicRendering = VK_TRUE;
     synchronization2Features.synchronization2 = VK_TRUE;
+
+    m_enableAndroidHardwareBuffer        = m_hasAndroidHardwareBuffer && ycbcrFeatures.samplerYcbcrConversion == VK_TRUE;
+    ycbcrFeatures.samplerYcbcrConversion = m_enableAndroidHardwareBuffer ? VK_TRUE : VK_FALSE;
+    if (m_enableAndroidHardwareBuffer)
+    {
+        deviceExtensions.push_back("VK_ANDROID_external_memory_android_hardware_buffer");
+        deviceExtensions.push_back("VK_EXT_queue_family_foreign");
+    }
 
     if (!m_enableDynamicState)
         synchronization2Features.pNext = nullptr;
@@ -981,33 +1021,7 @@ void VulkanContext::beginFrame()
     depInfo.pImageMemoryBarriers    = barriers;
     vkCmdPipelineBarrier2(cmd, &depInfo);
 
-    VkRenderingAttachmentInfo colorAttachment   = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
-    colorAttachment.imageView                   = m_currentImageView;
-    colorAttachment.imageLayout                 = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    colorAttachment.loadOp                      = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    colorAttachment.storeOp                     = VK_ATTACHMENT_STORE_OP_STORE;
-    colorAttachment.clearValue.color.float32[0] = m_clearColor.r;
-    colorAttachment.clearValue.color.float32[1] = m_clearColor.g;
-    colorAttachment.clearValue.color.float32[2] = m_clearColor.b;
-    colorAttachment.clearValue.color.float32[3] = m_clearColor.a;
-
-    VkRenderingAttachmentInfo depthAttachment       = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
-    depthAttachment.imageView                       = m_depthImageView;
-    depthAttachment.imageLayout                     = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    depthAttachment.loadOp                          = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    depthAttachment.storeOp                         = VK_ATTACHMENT_STORE_OP_STORE;
-    depthAttachment.clearValue.depthStencil.depth   = 1.0f;
-    depthAttachment.clearValue.depthStencil.stencil = 0;
-
-    VkRenderingInfo renderingInfo      = { VK_STRUCTURE_TYPE_RENDERING_INFO };
-    renderingInfo.renderArea.offset    = { 0, 0 };
-    renderingInfo.renderArea.extent    = m_swapchainExtent;
-    renderingInfo.layerCount           = 1;
-    renderingInfo.colorAttachmentCount = 1;
-    renderingInfo.pColorAttachments    = &colorAttachment;
-    renderingInfo.pDepthAttachment     = &depthAttachment;
-    renderingInfo.pStencilAttachment   = &depthAttachment;
-    vkCmdBeginRendering(cmd, &renderingInfo);
+    cmdBeginRendering(cmd, true);
 
     VkViewport viewport = {};
     viewport.x          = 0.0f;
@@ -1022,6 +1036,70 @@ void VulkanContext::beginFrame()
     scissor.offset   = { 0, 0 };
     scissor.extent   = m_swapchainExtent;
     vkCmdSetScissor(m_commandBuffers[m_currentFrame], 0, 1, &scissor);
+}
+
+void VulkanContext::cmdBeginRendering(VkCommandBuffer cmd, bool clear)
+{
+    const VkAttachmentLoadOp loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+
+    VkRenderingAttachmentInfo colorAttachment   = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+    colorAttachment.imageView                   = m_currentImageView;
+    colorAttachment.imageLayout                 = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    colorAttachment.loadOp                      = loadOp;
+    colorAttachment.storeOp                     = VK_ATTACHMENT_STORE_OP_STORE;
+    colorAttachment.clearValue.color.float32[0] = m_clearColor.r;
+    colorAttachment.clearValue.color.float32[1] = m_clearColor.g;
+    colorAttachment.clearValue.color.float32[2] = m_clearColor.b;
+    colorAttachment.clearValue.color.float32[3] = m_clearColor.a;
+
+    VkRenderingAttachmentInfo depthAttachment       = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+    depthAttachment.imageView                       = m_depthImageView;
+    depthAttachment.imageLayout                     = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    depthAttachment.loadOp                          = loadOp;
+    depthAttachment.storeOp                         = VK_ATTACHMENT_STORE_OP_STORE;
+    depthAttachment.clearValue.depthStencil.depth   = 1.0f;
+    depthAttachment.clearValue.depthStencil.stencil = 0;
+
+    VkRenderingInfo renderingInfo      = { VK_STRUCTURE_TYPE_RENDERING_INFO };
+    renderingInfo.renderArea.offset    = { 0, 0 };
+    renderingInfo.renderArea.extent    = m_swapchainExtent;
+    renderingInfo.layerCount           = 1;
+    renderingInfo.colorAttachmentCount = 1;
+    renderingInfo.pColorAttachments    = &colorAttachment;
+    renderingInfo.pDepthAttachment     = &depthAttachment;
+    renderingInfo.pStencilAttachment   = &depthAttachment;
+    vkCmdBeginRendering(cmd, &renderingInfo);
+}
+
+void VulkanContext::recordOutsideRendering(const std::function<void(VkCommandBuffer cmd)>& record)
+{
+    if (!m_frameStarted || !record)
+        return;
+
+    VkCommandBuffer cmd = m_commandBuffers[m_currentFrame];
+    vkCmdEndRendering(cmd);
+
+    record(cmd);
+
+    // Order the resumed pass's attachment loads after the writes of the pass that just ended.
+    constexpr VkPipelineStageFlags2 attachmentStages = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
+                                                       | VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
+                                                       | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+    constexpr VkAccessFlags2 attachmentWrites = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    constexpr VkAccessFlags2 attachmentReads  = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+
+    VkMemoryBarrier2 barrier = { VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 };
+    barrier.srcStageMask     = attachmentStages;
+    barrier.srcAccessMask    = attachmentWrites;
+    barrier.dstStageMask     = attachmentStages;
+    barrier.dstAccessMask    = attachmentReads | attachmentWrites;
+
+    VkDependencyInfo depInfo   = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
+    depInfo.memoryBarrierCount = 1;
+    depInfo.pMemoryBarriers    = &barrier;
+    vkCmdPipelineBarrier2(cmd, &depInfo);
+
+    cmdBeginRendering(cmd, false);
 }
 
 void VulkanContext::endFrame()
@@ -1089,6 +1167,14 @@ void VulkanContext::setSwapInterval(int interval)
     if (m_swapInterval == interval)
         return;
     m_swapInterval = interval;
+
+    // Called from UI code mid-frame: recreating now would free the command buffer that is still
+    // recording. endFrame() rebuilds the swapchain after present when this flag is set.
+    if (m_frameStarted)
+    {
+        m_framebufferResized = true;
+        return;
+    }
     recreateSwapchain();
 }
 

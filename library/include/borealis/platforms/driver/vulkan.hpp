@@ -18,6 +18,8 @@
 
 #include <volk.h>
 
+#include <cstdint>
+#include <functional>
 #include <vector>
 
 #ifdef __GLFW__
@@ -32,6 +34,27 @@
 
 namespace brls
 {
+
+/// Snapshot of the handles an app-side renderer needs to record work into the UI frame.
+/// `commandBuffer` is VK_NULL_HANDLE when no frame is recording (swapchain lost / out of date).
+struct VulkanFrameContext
+{
+    VkPhysicalDevice physicalDevice                          = VK_NULL_HANDLE;
+    VkDevice device                                          = VK_NULL_HANDLE;
+    VkQueue graphicsQueue                                    = VK_NULL_HANDLE;
+    uint32_t graphicsQueueFamily                             = 0;
+    VkCommandBuffer commandBuffer                            = VK_NULL_HANDLE;
+    uint32_t frameIndex                                      = 0;
+    uint32_t framesInFlight                                  = 0;
+    VkFormat colorFormat                                     = VK_FORMAT_UNDEFINED;
+    VkFormat depthStencilFormat                              = VK_FORMAT_UNDEFINED;
+    VkExtent2D extent                                        = {};
+    const VkPhysicalDeviceMemoryProperties* memoryProperties = nullptr;
+
+    /// True when the device was created with VK_ANDROID_external_memory_android_hardware_buffer,
+    /// VK_EXT_queue_family_foreign and samplerYcbcrConversion (Android only).
+    bool androidHardwareBuffer = false;
+};
 
 class VulkanContext
 {
@@ -56,6 +79,18 @@ class VulkanContext
     VkDevice getDevice() { return m_device; }
 
     VkQueue getGraphicsQueue() { return m_graphicsQueue; }
+
+    VulkanFrameContext getFrameContext() const;
+
+    /// Ends the frame's dynamic rendering, runs `record` with the command buffer outside any render
+    /// pass (buffer/image copies, layout transitions and queue-family ownership barriers are only
+    /// legal there), then resumes rendering with LOAD_OP_LOAD so earlier output is preserved.
+    /// No-op when no frame is recording. UI thread only. Costs a render pass split, so call it only
+    /// when there is work to record.
+    void recordOutsideRendering(const std::function<void(VkCommandBuffer cmd)>& record);
+
+    /// Logs and returns 0 when no memory type matches (same contract as the internal helper).
+    uint32_t findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties);
 
   private:
     VkInstance m_instance                       = VK_NULL_HANDLE;
@@ -104,9 +139,11 @@ class VulkanContext
     int m_swapInterval             = 1;
     VkPresentModeKHR m_presentMode = VK_PRESENT_MODE_FIFO_KHR;
 
-    VkNvgExt m_nvgExt          = {};
-    bool m_enableDynamicState  = false;
-    bool m_enableDynamicState3 = false;
+    VkNvgExt m_nvgExt                  = {};
+    bool m_enableDynamicState          = false;
+    bool m_enableDynamicState3         = false;
+    bool m_hasAndroidHardwareBuffer    = false; ///< Both device extensions are present.
+    bool m_enableAndroidHardwareBuffer = false; ///< Extensions enabled and ycbcr conversion feature supported.
 
     int m_framebufferWidth  = 0;
     int m_framebufferHeight = 0;
@@ -135,7 +172,7 @@ class VulkanContext
     void cleanupSwapchain();
     void recreateSwapchain();
     VkPresentModeKHR choosePresentMode();
-    uint32_t findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties);
+    void cmdBeginRendering(VkCommandBuffer cmd, bool clear);
 };
 
 } // namespace brls
