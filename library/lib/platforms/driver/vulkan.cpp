@@ -781,6 +781,32 @@ void VulkanContext::recreateSwapchain()
 
     cleanupSwapchain();
 
+    if (!createSwapchain(oldSwapchain))
+    {
+        m_swapchain = VK_NULL_HANDLE;
+        if (oldSwapchain != VK_NULL_HANDLE)
+        {
+            vkDestroySwapchainKHR(m_device, oldSwapchain, nullptr);
+            oldSwapchain = VK_NULL_HANDLE;
+        }
+#ifdef __ANDROID__
+        // The ANativeWindow is replaced when the app is backgrounded/resumed, which leaves the old
+        // VkSurface unusable (NATIVE_WINDOW_IN_USE / SURFACE_LOST). Rebuild it and retry once.
+        if (m_surface != VK_NULL_HANDLE)
+        {
+            vkDestroySurfaceKHR(m_instance, m_surface, nullptr);
+            m_surface = VK_NULL_HANDLE;
+        }
+        if (!createSurface() || !createSwapchain(VK_NULL_HANDLE))
+        {
+            m_swapchain = VK_NULL_HANDLE;
+            return;
+        }
+#else
+        return;
+#endif
+    }
+
     // Recreate the sync objects. The per-frame binary semaphores can be left signaled or pending in
     // a way that no longer matches the new swapchain's image indexing (e.g. after a present-mode
     // change via setSwapInterval), which wedges the acquire -> submit -> present chain and leaves the
@@ -799,7 +825,6 @@ void VulkanContext::recreateSwapchain()
     m_renderFinishedSemaphores.clear();
     m_inFlightFences.clear();
 
-    createSwapchain(oldSwapchain);
     createImageViews();
     createDepthResources();
     createCommandBuffers();
@@ -879,15 +904,37 @@ void VulkanContext::clear(NVGcolor color) { m_clearColor = color; }
 
 void VulkanContext::beginFrame()
 {
+    // Swapchain torn down by a failed recreate (e.g. Android surface gone while backgrounded): retry.
+    if (m_swapchain == VK_NULL_HANDLE || m_commandBuffers[0] == VK_NULL_HANDLE)
+    {
+        recreateSwapchain();
+        if (m_swapchain == VK_NULL_HANDLE || m_commandBuffers[0] == VK_NULL_HANDLE)
+            return;
+    }
+
     vkWaitForFences(m_device, 1, &m_inFlightFences[m_currentFrame], VK_TRUE, UINT64_MAX);
 
     VkResult res = vkAcquireNextImageKHR(
         m_device, m_swapchain, UINT64_MAX, m_imageAvailableSemaphores[m_currentFrame], VK_NULL_HANDLE, &m_currentImageIndex
     );
 
-    if (res == VK_ERROR_OUT_OF_DATE_KHR)
+    if (res == VK_ERROR_OUT_OF_DATE_KHR || res == VK_ERROR_SURFACE_LOST_KHR)
     {
         recreateSwapchain();
+        if (m_swapchain == VK_NULL_HANDLE || m_commandBuffers[0] == VK_NULL_HANDLE)
+            return;
+
+        vkWaitForFences(m_device, 1, &m_inFlightFences[m_currentFrame], VK_TRUE, UINT64_MAX);
+        res = vkAcquireNextImageKHR(
+            m_device, m_swapchain, UINT64_MAX, m_imageAvailableSemaphores[m_currentFrame], VK_NULL_HANDLE, &m_currentImageIndex
+        );
+    }
+
+    if (res != VK_SUCCESS && res != VK_SUBOPTIMAL_KHR)
+    {
+        // Leave no recording command buffer behind so nanovg drops this frame; next frame rebuilds.
+        vkDeviceWaitIdle(m_device);
+        cleanupSwapchain();
         return;
     }
 
