@@ -88,7 +88,10 @@ GestureState PanGestureRecognizer::recognitionLoop(TouchState touch, MouseState 
             if (lastFingerId != fingerId)
             {
                 this->state = GestureState::FAILED;
-                lastState   = this->state;
+                if (lastState == GestureState::START || lastState == GestureState::STAY)
+                    this->panEvent.fire(getCurrentStatus(), soundToPlay);
+
+                lastState = this->state;
                 return this->state;
             }
 
@@ -104,7 +107,7 @@ GestureState PanGestureRecognizer::recognitionLoop(TouchState touch, MouseState 
                     switch (axis)
                     {
                         case PanAxis::HORIZONTAL:
-                            if (fabs(delta.x) > fabs(delta.y))
+                            if (fabs(position.x - startPosition.x) > fabs(position.y - startPosition.y))
                             {
                                 this->delta         = Point();
                                 this->startPosition = position;
@@ -112,7 +115,7 @@ GestureState PanGestureRecognizer::recognitionLoop(TouchState touch, MouseState 
                             }
                             break;
                         case PanAxis::VERTICAL:
-                            if (fabs(delta.x) < fabs(delta.y))
+                            if (fabs(position.x - startPosition.x) < fabs(position.y - startPosition.y))
                             {
                                 this->delta         = Point();
                                 this->startPosition = position;
