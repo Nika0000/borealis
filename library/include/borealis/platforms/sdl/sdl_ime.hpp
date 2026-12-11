@@ -80,5 +80,10 @@ class SDLImeManager : public ImeManager
     std::string m_editingBuffer;
 
     bool m_isEditing = false; // 是否正在编辑文字
+
+    // Short gamepad block while typing, released by a delayed task or early by releaseTypingBlock()
+    uint32_t m_typingBlockHandle = 0;
+    size_t m_typingBlockDelay    = 0;
+    void releaseTypingBlock();
 };
 }

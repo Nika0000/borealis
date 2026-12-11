@@ -281,13 +281,22 @@ class Application
     static void quit();
 
     /**
-     * Blocks any and all user inputs
+     * Blocks user inputs of the given type.
+     * Returns a handle (never 0) identifying the pushed entry; pass it to
+     * unblockInputs(uint32_t) to remove exactly this entry regardless of
+     * the order other owners block/unblock in.
      */
-    static void blockInputs(InputType type = InputType::ALL, bool muteSounds = false);
+    static uint32_t blockInputs(InputType type = InputType::ALL, bool muteSounds = false);
 
     /**
-     * Unblocks inputs after a call to
-     * blockInputs()
+     * Removes the block entry identified by handle, from anywhere in the stack.
+     * Unknown, stale or 0 handles are ignored.
+     */
+    static void unblockInputs(uint32_t handle);
+
+    /**
+     * Legacy: pops the top block entry, whichever owner pushed it.
+     * Prefer unblockInputs(uint32_t).
      */
     static void unblockInputs();
 
@@ -593,8 +602,14 @@ class Application
 
     inline static void updateFPS();
 
-    inline static std::vector<uint8_t> blockInputsMask = {};
-    inline static bool muteSounds                      = false;
+    struct InputBlockEntry
+    {
+        uint32_t id;
+        uint8_t mask;
+    };
+    inline static std::vector<InputBlockEntry> blockInputsMask = {};
+    inline static uint32_t blockInputsNextId                   = 0;
+    inline static bool muteSounds                              = false;
 
     inline static std::string commonFooter;
     inline static NVGcolor backgroundColor {};

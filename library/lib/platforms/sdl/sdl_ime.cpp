@@ -111,6 +111,20 @@ static int utf8_find_next(std::string& s, int offset, int size)
     return result;
 }
 
+void SDLImeManager::releaseTypingBlock()
+{
+    if (m_typingBlockDelay != 0)
+    {
+        cancelDelay(m_typingBlockDelay);
+        m_typingBlockDelay = 0;
+    }
+    if (m_typingBlockHandle != 0)
+    {
+        Application::unblockInputs(m_typingBlockHandle);
+        m_typingBlockHandle = 0;
+    }
+}
+
 void SDLImeManager::openInputDialog(
     const std::function<void(std::string)>& cb,
     const std::string& headerText,
@@ -121,6 +135,7 @@ void SDLImeManager::openInputDialog(
 {
     // A modal dialog session replaces any inline session
     endInlineText();
+    releaseTypingBlock();
     m_dialogActive = true;
 
     SDLVideoContext* videoContext = (SDLVideoContext*) Application::getPlatform()->getVideoContext();
@@ -152,10 +167,19 @@ void SDLImeManager::openInputDialog(
 
         if (!Application::isInputBlocked())
         {
-            Application::blockInputs(InputType::GAMEPAD, true);
-            static size_t iter = 0;
-            cancelDelay(iter);
-            iter = delay(500, []() { Application::unblockInputs(); });
+            if (m_typingBlockHandle == 0)
+                m_typingBlockHandle = Application::blockInputs(InputType::GAMEPAD, true);
+            if (m_typingBlockDelay != 0)
+                cancelDelay(m_typingBlockDelay);
+            m_typingBlockDelay = delay(
+                500,
+                [this]()
+                {
+                    m_typingBlockDelay = 0;
+                    Application::unblockInputs(m_typingBlockHandle);
+                    m_typingBlockHandle = 0;
+                }
+            );
         }
     };
     auto updateTextCursor = [this, dialog]()
@@ -318,6 +342,7 @@ void SDLImeManager::openInputDialog(
         [this, window, eventID1]()
         {
             m_dialogActive = false;
+            releaseTypingBlock();
             SDL_StopTextInput(window);
             this->m_event->unsubscribe(eventID1);
             Application::getPlatform()->getInputManager()->clearInputState();
@@ -329,6 +354,7 @@ void SDLImeManager::openInputDialog(
         [this, window, eventID1, cb]()
         {
             m_dialogActive = false;
+            releaseTypingBlock();
             SDL_StopTextInput(window);
             this->m_event->unsubscribe(eventID1);
             Application::getPlatform()->getInputManager()->clearInputState();

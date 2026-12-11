@@ -49,6 +49,7 @@
 #include <borealis/views/widgets/battery.hpp>
 #include <borealis/views/widgets/gamepad.hpp>
 #include <borealis/views/widgets/wireless.hpp>
+#include <memory>
 #include <set>
 #include <string>
 #include <utility>
@@ -58,6 +59,29 @@
 
 namespace brls
 {
+
+namespace
+{
+    class InputBlockGuard
+    {
+      public:
+        explicit InputBlockGuard(uint32_t handle) : m_handle(handle) {}
+        ~InputBlockGuard() { release(); }
+        InputBlockGuard(const InputBlockGuard&)            = delete;
+        InputBlockGuard& operator=(const InputBlockGuard&) = delete;
+
+        void release()
+        {
+            if (m_handle == 0)
+                return;
+            Application::unblockInputs(m_handle);
+            m_handle = 0;
+        }
+
+      private:
+        uint32_t m_handle;
+    };
+} // namespace
 
 bool Application::init()
 {
@@ -871,7 +895,7 @@ bool Application::popActivity(TransitionAnimation animation, const std::function
     if (Application::activitiesStack.size() <= 1) // never pop the first activity
         return false;
 
-    Application::blockInputs();
+    auto inputGuard = std::make_shared<InputBlockGuard>(Application::blockInputs());
 
     Activity* last = Application::activitiesStack[Application::activitiesStack.size() - 1];
     last->willDisappear(true);
@@ -891,16 +915,27 @@ bool Application::popActivity(TransitionAnimation animation, const std::function
 
     // Hide animation (and show previous activity, if any)
     last->hide(
-        [last, cb, free]()
+        [last, cb, free, inputGuard]()
         {
             // last is not always the top of the stack, for example, during the animation, another activity is pushed
+            bool removed = false;
             for (auto i = activitiesStack.begin(); i != activitiesStack.end(); ++i)
             {
                 if (*i == last)
                 {
                     Application::activitiesStack.erase(i);
+                    removed = true;
                     break;
                 }
+            }
+
+            // A concurrent pop of the same activity already removed it, scheduled its deletion and consumed
+            // its focus entry; only release our block and notify.
+            if (!removed)
+            {
+                inputGuard->release();
+                cb();
+                return;
             }
 
             brls::Logger::debug("Start delete top activity");
@@ -917,7 +952,7 @@ bool Application::popActivity(TransitionAnimation animation, const std::function
                 );
             }
 
-            Application::unblockInputs();
+            inputGuard->release();
 
             cb();
 
@@ -970,7 +1005,7 @@ std::vector<Activity*> Application::getActivitiesStack() { return activitiesStac
 
 void Application::pushActivity(Activity* activity, bool replace, TransitionAnimation animation)
 {
-    Application::blockInputs();
+    auto inputGuard = std::make_shared<InputBlockGuard>(Application::blockInputs());
 
     // Deduplication by key: if an activity with the same non-empty key already
     // exists on the stack, remove it before pushing the new one.
@@ -1043,7 +1078,7 @@ void Application::pushActivity(Activity* activity, bool replace, TransitionAnima
         brls::Logger::debug("push activity to the stack");
         Application::activitiesStack.push_back(activity);
         replaceActivity();
-        Application::unblockInputs();
+        inputGuard->release();
     }
     else
     {
@@ -1053,10 +1088,10 @@ void Application::pushActivity(Activity* activity, bool replace, TransitionAnima
         Application::activitiesStack.push_back(activity);
         float duration = activity->getShowAnimationDuration(animation);
         activity->show(
-            [replaceActivity]()
+            [replaceActivity, inputGuard]()
             {
                 replaceActivity();
-                Application::unblockInputs();
+                inputGuard->release();
             },
             duration > 0,
             duration
@@ -1163,10 +1198,34 @@ void Application::crash(const std::string& text)
     // To be implemented
 }
 
-void Application::blockInputs(InputType type, bool muteSounds)
+uint32_t Application::blockInputs(InputType type, bool muteSounds)
 {
+    uint32_t id = ++Application::blockInputsNextId;
+    if (id == 0) // skip 0 on wraparound, it means "no handle"
+        id = ++Application::blockInputsNextId;
+
     Application::muteSounds |= muteSounds;
-    Application::blockInputsMask.push_back(static_cast<uint8_t>(type));
+    Application::blockInputsMask.push_back({ id, static_cast<uint8_t>(type) });
+
+    getGlobalHintsUpdateEvent()->fire();
+    return id;
+}
+
+void Application::unblockInputs(uint32_t handle)
+{
+    if (handle != 0)
+    {
+        auto it = std::find_if(
+            Application::blockInputsMask.begin(),
+            Application::blockInputsMask.end(),
+            [handle](const InputBlockEntry& e) { return e.id == handle; }
+        );
+        if (it != Application::blockInputsMask.end())
+            Application::blockInputsMask.erase(it);
+    }
+
+    if (Application::blockInputsMask.empty())
+        Application::muteSounds = false;
 
     getGlobalHintsUpdateEvent()->fire();
 }
@@ -1174,13 +1233,10 @@ void Application::blockInputs(InputType type, bool muteSounds)
 void Application::unblockInputs()
 {
     if (!Application::blockInputsMask.empty())
-    {
         Application::blockInputsMask.pop_back();
-    }
-    else
-    {
+
+    if (Application::blockInputsMask.empty())
         Application::muteSounds = false;
-    }
 
     getGlobalHintsUpdateEvent()->fire();
 }
@@ -1190,7 +1246,7 @@ bool Application::isInputBlocked(InputType type)
     if (Application::blockInputsMask.empty())
         return false;
 
-    return ((Application::blockInputsMask.back() & static_cast<uint8_t>(type)) != 0);
+    return ((Application::blockInputsMask.back().mask & static_cast<uint8_t>(type)) != 0);
 }
 
 bool Application::isInteractive() { return Application::interactive; }
