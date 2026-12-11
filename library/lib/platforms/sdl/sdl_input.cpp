@@ -737,8 +737,13 @@ void SDLInputManager::updateTouchStates(std::vector<RawTouchState>* states)
 {
     int numTouchDevices;
     SDL_TouchID* devices = SDL_GetTouchDevices(&numTouchDevices);
-    if (numTouchDevices == 0)
+    if (!devices)
         return;
+    if (numTouchDevices == 0)
+    {
+        SDL_free(devices);
+        return;
+    }
 
     for (int deviceID = 0; deviceID < numTouchDevices; deviceID++)
     {
@@ -756,7 +761,9 @@ void SDLInputManager::updateTouchStates(std::vector<RawTouchState>* states)
             state.position.y = Application::contentHeight * finger->y;
             states->push_back(state);
         }
+        SDL_free(fingers);
     }
+    SDL_free(devices);
 }
 
 void SDLInputManager::updateMouseStates(RawMouseState* state)
