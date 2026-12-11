@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.5.0](https://github.com/Nika0000/borealis/compare/v1.4.0...v1.5.0) (2026-12-11)
+
+
+### Features
+
+* add handle-based input blocking and scope activity and IME blocks to owners ([62ec04e](https://github.com/Nika0000/borealis/commit/62ec04e6c9e79b99e4a5c636feafb7d9c10640bb))
+* add image filtering support with built-in presets ([262f512](https://github.com/Nika0000/borealis/commit/262f512cb7a0cbf3aedd3d544dd5165d1f508ba2))
+* add inline text input support to IME managers ([8535275](https://github.com/Nika0000/borealis/commit/85352753d013ca3d63657b8652e7a582926d1ed6))
+* expose SDL video init and primary display bounds ([4edad5a](https://github.com/Nika0000/borealis/commit/4edad5a71d5ab99886e4d7212b574ffb416dab44))
+* rasterize SVG images via nanosvg in borealis Image view ([a1067e2](https://github.com/Nika0000/borealis/commit/a1067e20e0165fa37ecc31dee74686da811a82b1))
+* unfocus on press outside and keep inline text Enter on first press ([75a009e](https://github.com/Nika0000/borealis/commit/75a009e1a65d4a7ec91df66bb9961da0d46f0cbb))
+* **vulkan:** expose frame context and enable Android hardware buffer import ([eae463d](https://github.com/Nika0000/borealis/commit/eae463d1ebc0ddf826b0c1373a19d585b8a5a378))
+
+
+### Bug Fixes
+
+* clear dangling focus stack entries and guard null focus on pop ([4225810](https://github.com/Nika0000/borealis/commit/422581052ae3cc515884e0bf72239eb14bb80049))
+* clear hover click fades and reuse SDL cursors ([d3b8700](https://github.com/Nika0000/borealis/commit/d3b87000b3daa47ff481d10b7598a5188bca2829))
+* compiler warnings and type conversions ([f93b1b2](https://github.com/Nika0000/borealis/commit/f93b1b26b1189b5dc4dd12a49c89ecc432802f14))
+* fire pan end event and use total displacement for axis lock ([505462f](https://github.com/Nika0000/borealis/commit/505462f78cc70e55d5fcef6b5b7f1ea628d07822))
+* free SDL touch device and finger arrays ([5a0d0ca](https://github.com/Nika0000/borealis/commit/5a0d0ca18de8df4b1cd215ba7d3a1d99c00ab369))
+* handle 32-bit ARM choreographer callback timestamp truncation ([a4d10bd](https://github.com/Nika0000/borealis/commit/a4d10bd30b4813fcc9899238563be70b5779e87b))
+* hide battery widget on unsupported platforms ([b2db3dc](https://github.com/Nika0000/borealis/commit/b2db3dc664c3f23e881c27d12491b2be25f3289d))
+* keep active touches tracked while touch input is blocked ([4abdc96](https://github.com/Nika0000/borealis/commit/4abdc96df5642412dbec42a08cbe89b83ee586c1))
+* preserve hover highlight during mouse clicks ([bcf9f61](https://github.com/Nika0000/borealis/commit/bcf9f61a0aab0b376871b44eaa0db4b2f773a08a))
+* recover vulkan swapchain after surface loss ([861ea15](https://github.com/Nika0000/borealis/commit/861ea1563979cdb836df83ef6628ff0670bfb7b7))
+* update nanovg vulkan backend ([2cd04a8](https://github.com/Nika0000/borealis/commit/2cd04a83c6a51ca240e3c331c9b186a859f9cdc8))
+
 ## [1.4.0](https://github.com/Nika0000/borealis/compare/v1.3.0...v1.4.0) (2026-08-09)
 
 
