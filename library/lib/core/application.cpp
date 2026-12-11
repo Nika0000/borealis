@@ -353,13 +353,12 @@ void Application::processInput()
 
     for (auto& i : touchState)
     {
-        if (i.phase == TouchPhase::NONE || Application::isInputBlocked(InputType::TOUCH))
+        if (i.phase == TouchPhase::NONE || (!i.view && Application::isInputBlocked(InputType::TOUCH)))
         {
-            i.view = nullptr;
-            break;
+            continue;
         }
 
-        if (!i.view || i.phase == TouchPhase::START)
+        if (i.phase == TouchPhase::START)
         {
             Point position = i.position;
             Application::setInputType(InputType::TOUCH);
