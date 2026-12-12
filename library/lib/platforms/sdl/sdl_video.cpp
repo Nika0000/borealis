@@ -121,6 +121,7 @@ static void sdlWindowFramebufferSizeCallback(SDL_Window* window, int width, int 
     }
 }
 
+[[maybe_unused]]
 static void sdlRestoreWindowedGeometry(SDL_Window* window)
 {
     uint32_t width  = VideoContext::sizeW;
