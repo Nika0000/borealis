@@ -20,32 +20,58 @@
 namespace brls
 {
 
-HoverGestureRecognizer::HoverGestureRecognizer(View* view, HoverGestureConfig config)
+HoverGestureRecognizer::HoverGestureRecognizer(View* view, HoverGestureConfig config) : cursor(config.cursor)
 {
-    hoverEvent.subscribe([view, config](HoverGestureStatus status)
+    hoverEvent.subscribe(
+        [view, config](HoverGestureStatus status)
         {
             if (status.state == GestureState::START)
             {
                 Application::getPlatform()->getInputManager()->setCursorType(config.cursor);
-                view->setHoverAlpha(0.8f);
+                view->setHoverAlpha(1.0f);
             }
 
             if (status.state == GestureState::END)
             {
-                Application::getPlatform()->getInputManager()->setCursorType(CursorType::CURSOR_DEFAULT);
+                HoverGestureRecognizer* container = nullptr;
+                for (View* ancestor = view->getParent(); ancestor && !container; ancestor = ancestor->getParent())
+                {
+                    for (GestureRecognizer* recognizer : ancestor->getGestureRecognizers())
+                    {
+                        auto* hover = dynamic_cast<HoverGestureRecognizer*>(recognizer);
+                        if (hover && (hover->getState() == GestureState::START || hover->getState() == GestureState::STAY))
+                        {
+                            container = hover;
+                            break;
+                        }
+                    }
+                }
+
+                Application::getPlatform()->getInputManager()->setCursorType(container ? container->cursor : CursorType::CURSOR_DEFAULT);
                 view->setHoverAlpha(0.0f);
-            } });
+            }
+        }
+    );
 }
 
-HoverGestureRecognizer::HoverGestureRecognizer(HoverGestureEvent::Callback respond)
-{
-    hoverEvent.subscribe(respond);
-}
+HoverGestureRecognizer::HoverGestureRecognizer(HoverGestureEvent::Callback respond) { hoverEvent.subscribe(respond); }
 
 HoverGestureRecognizer::~HoverGestureRecognizer()
 {
     if (lastState != GestureState::END)
         Application::getPlatform()->getInputManager()->setCursorType(CursorType::CURSOR_DEFAULT);
+}
+
+void HoverGestureRecognizer::pointerLeave()
+{
+    if (!enabled)
+        return;
+
+    const bool wasHovered = lastState == GestureState::START || lastState == GestureState::STAY;
+    this->state           = GestureState::END;
+    if (wasHovered)
+        this->hoverEvent.fire(getCurrentStatus());
+    lastState = this->state;
 }
 
 GestureState HoverGestureRecognizer::recognitionLoop(TouchState touch, MouseState mouse, View*, Sound*)
@@ -63,16 +89,6 @@ GestureState HoverGestureRecognizer::recognitionLoop(TouchState touch, MouseStat
         }
         this->state = GestureState::FAILED;
         lastState   = this->state;
-        return this->state;
-    }
-
-    // Synthetic leave signal from Application
-    if (mouse.middleButton == TouchPhase::END)
-    {
-        this->state = GestureState::END;
-        if (lastState != this->state)
-            this->hoverEvent.fire(getCurrentStatus());
-        lastState = this->state;
         return this->state;
     }
 

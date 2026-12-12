@@ -31,6 +31,11 @@ static StyleValues styleValues = {
     { "brls/animations/highlight", 200.0f },
     { "brls/animations/highlight_shake", 15.0f },
 
+    // Pointer feedback. Hover always appears on the next frame; hover_out fades it away (0 = instant).
+    { "brls/animations/hover_out", 0.0f },
+    { "brls/animations/click_press", 200.0f },
+    { "brls/animations/click_release", 200.0f },
+
     { "brls/animations/label_scrolling_timer", 1500.0f },
     { "brls/animations/label_scrolling_speed", 0.05f },
     { "brls/animations/notification_timeout", 4000.0f },

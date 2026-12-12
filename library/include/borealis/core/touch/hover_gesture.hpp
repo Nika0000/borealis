@@ -41,6 +41,7 @@ class HoverGestureRecognizer : public GestureRecognizer
     ~HoverGestureRecognizer();
 
     GestureState recognitionLoop(TouchState touch, MouseState mouse, View* view, Sound* soundToPlay) override;
+    void pointerLeave() override;
 
     // Get current status of recognizer
     HoverGestureStatus getCurrentStatus() const;
@@ -54,6 +55,7 @@ class HoverGestureRecognizer : public GestureRecognizer
     Point lastPosition;
     Point delta;
     GestureState lastState = GestureState::FAILED;
+    CursorType cursor      = CursorType::CURSOR_DEFAULT;
 };
 
 } // namespace brls

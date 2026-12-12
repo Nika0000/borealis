@@ -427,22 +427,32 @@ void Application::processInput()
         }
     }
 
-    // Notify previous hovered view about leave (interrupt gestures) if it changed
+    // Leave only the part of the old hover chain the pointer actually left; shared ancestors stay hovered.
     if (currentMouseState.view && currentMouseState.view != mouseState.view)
     {
         View* oldHover = currentMouseState.view;
-        oldHover->interruptGestures(false);
 
-        // Send a synthetic leave to allow hover recognizers to emit END
-        MouseState leaveState   = currentMouseState;
-        leaveState.view         = oldHover;
-        leaveState.offset       = { 0, 0 };
-        leaveState.scroll       = { 0, 0 };
-        leaveState.leftButton   = TouchPhase::NONE;
-        leaveState.rightButton  = TouchPhase::NONE;
-        leaveState.middleButton = TouchPhase::END;
+        View* shared = nullptr;
+        for (View* candidate = oldHover; candidate && !shared; candidate = candidate->getParent())
+        {
+            for (View* inner = mouseState.view; inner; inner = inner->getParent())
+            {
+                if (inner == candidate)
+                {
+                    shared = candidate;
+                    break;
+                }
+            }
+        }
 
-        oldHover->gestureRecognizerRequest(TouchState(), leaveState, oldHover);
+        for (View* left = oldHover; left && left != shared; left = left->getParent())
+        {
+            for (GestureRecognizer* recognizer : left->getGestureRecognizers())
+            {
+                recognizer->interrupt(false);
+                recognizer->pointerLeave();
+            }
+        }
     }
 
     currentMouseState = mouseState;

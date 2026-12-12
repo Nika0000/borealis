@@ -253,7 +253,7 @@ class View
     float m_highlightCornerRadius = 0.0f;
 
     Animatable m_clickAlpha = 0.0f; // animated between 0 and 1
-    float m_hoverAlpha      = 0.0f;
+    Animatable m_hoverAlpha = 0.0f; // set instantly on enter, optionally faded on leave
 
     bool m_highlightShaking = false;
     Time m_highlightShakeStart;
@@ -1632,7 +1632,8 @@ class View
     void setClickAlpha(float a) { this->m_clickAlpha = a; }
 
     /**
-     * Sets the hover overlay alpha immediately and clears any click fade when hover ends.
+     * Sets the hover overlay alpha. Increases apply immediately; decreases fade over
+     * the "brls/animations/hover_out" style metric. Clears any click fade when hover ends.
      */
     void setHoverAlpha(float a);
 

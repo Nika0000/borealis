@@ -30,6 +30,7 @@ static ThemeValues lightThemeValues = {
     { "brls/text_disabled", nvgRGB(140, 140, 140) },
     { "brls/backdrop", nvgRGBA(0, 0, 0, 178) },
     { "brls/click_pulse", nvgRGBA(13, 182, 213, 38) }, // same as highlight color1 with different opacity
+    { "brls/hover", nvgRGBA(13, 182, 213, 30) },       // mouse hover overlay, ~80% of the click pulse
     { "brls/accent", nvgRGB(49, 79, 235) },
 
     // Highlight
@@ -93,6 +94,7 @@ static ThemeValues darkThemeValues = {
     { "brls/text_disabled", nvgRGB(80, 80, 80) },
     { "brls/backdrop", nvgRGBA(0, 0, 0, 178) },
     { "brls/click_pulse", nvgRGBA(25, 138, 198, 38) }, // same as highlight color1 with different opacity
+    { "brls/hover", nvgRGBA(25, 138, 198, 30) },       // mouse hover overlay, ~80% of the click pulse
     { "brls/accent", nvgRGB(0, 255, 204) },
 
     // Highlight

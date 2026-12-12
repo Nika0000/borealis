@@ -77,6 +77,9 @@ class GestureRecognizer
     // only if current state is UNSURE
     void interrupt(bool onlyIfUnsureState);
 
+    // Called by Application when the mouse pointer leaves the attached view
+    virtual void pointerLeave() { }
+
     // If false, this recognizer will be skipped
     bool isEnabled() const { return this->enabled; }
 

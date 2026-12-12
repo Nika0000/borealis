@@ -269,8 +269,20 @@ void View::resetClickAnimation() { this->m_clickAlpha.stop(); }
 
 void View::setHoverAlpha(float a)
 {
-    const bool hoverEnded = this->m_hoverAlpha > 0.0f && a <= 0.0f;
-    this->m_hoverAlpha    = a;
+    const float current   = this->m_hoverAlpha.getValue();
+    const bool hoverEnded = current > 0.0f && a <= 0.0f;
+
+    const int fadeMs = a < current ? static_cast<int>(Application::getStyle()["brls/animations/hover_out"]) : 0;
+    if (fadeMs > 0)
+    {
+        this->m_hoverAlpha.reset(current);
+        this->m_hoverAlpha.addStep(a, fadeMs, EasingFunction::quadraticOut);
+        this->m_hoverAlpha.start();
+    }
+    else
+    {
+        this->m_hoverAlpha.reset(a);
+    }
 
     // A click pulse must not leave a fading trail behind the pointer.
     if (hoverEnded)
@@ -286,13 +298,14 @@ void View::playClickAnimation(bool reverse, bool animateBack, bool force)
 
     Style style = Application::getStyle();
 
-    // Start hovered clicks from the visible overlay.
-    const float initialAlpha
-        = this->m_hoverAlpha > 0.0f ? std::max(this->m_clickAlpha.getValue(), this->m_hoverAlpha) : (reverse ? 1.0f : 0.0f);
+    // The hover overlay stays underneath the pulse, so a hovered click continues from the current pulse value.
+    const float initialAlpha = this->m_hoverAlpha > 0.0f ? this->m_clickAlpha.getValue() : (reverse ? 1.0f : 0.0f);
     this->m_clickAlpha.reset(initialAlpha);
 
     this->m_clickAlpha.addStep(
-        reverse ? 0.0f : 1.0f, style["brls/animations/highlight"], reverse ? EasingFunction::quadraticOut : EasingFunction::quadraticIn
+        reverse ? 0.0f : 1.0f,
+        style[reverse ? "brls/animations/click_release" : "brls/animations/click_press"],
+        reverse ? EasingFunction::quadraticOut : EasingFunction::quadraticIn
     );
 
     this->m_clickAlpha.setEndCallback(
@@ -310,12 +323,8 @@ void View::playClickAnimation(bool reverse, bool animateBack, bool force)
 
 void View::drawClickAnimation(NVGcontext* vg, FrameContext* ctx, Rect frame)
 {
-    Theme theme    = ctx->theme;
-    NVGcolor color = theme["brls/click_pulse"];
+    Theme theme = ctx->theme;
 
-    color.a *= std::max(this->m_clickAlpha.getValue(), this->m_hoverAlpha);
-
-    nvgFillColor(vg, a(color));
     nvgBeginPath(vg);
 
     bool hasRadii
@@ -335,7 +344,22 @@ void View::drawClickAnimation(NVGcontext* vg, FrameContext* ctx, Rect frame)
     else
         nvgRoundedRect(vg, frame.getMinX(), frame.getMinY(), frame.getWidth(), frame.getHeight(), this->m_cornerRadius);
 
-    nvgFill(vg);
+    // Hover tint underneath, click pulse layered on top while pressed.
+    if (this->m_hoverAlpha > 0.0f)
+    {
+        NVGcolor color = theme["brls/hover"];
+        color.a *= this->m_hoverAlpha.getValue();
+        nvgFillColor(vg, a(color));
+        nvgFill(vg);
+    }
+
+    if (this->m_clickAlpha > 0.0f)
+    {
+        NVGcolor color = theme["brls/click_pulse"];
+        color.a *= this->m_clickAlpha.getValue();
+        nvgFillColor(vg, a(color));
+        nvgFill(vg);
+    }
 }
 
 void View::drawLine(FrameContext* ctx, Rect frame)
@@ -1510,9 +1534,9 @@ bool View::isHidden() const { return this->m_hidden; }
 
 void View::overrideTheme(Theme* newTheme) { this->m_themeOverride = newTheme; }
 
-void View::onParentFocusGained(View* focusedView) {}
+void View::onParentFocusGained(View* focusedView) { }
 
-void View::onParentFocusLost(View* focusedView) {}
+void View::onParentFocusLost(View* focusedView) { }
 
 View* View::getNextFocus(FocusDirection direction, View* currentView) { return getParent()->getNextFocus(direction, currentView); }
 
@@ -2375,7 +2399,7 @@ View* View::hitTest(Point point)
 std::shared_ptr<tinyxml2::XMLDocument> View::getXMLCache(std::string_view path)
 {
     static std::unordered_map<size_t, std::shared_ptr<tinyxml2::XMLDocument>> xmlCache;
-    const size_t hash = std::hash<std::string> {}(path.data());
+    const size_t hash = std::hash<std::string> { }(path.data());
     if (!xmlCache.contains(hash))
     {
         xmlCache[hash] = std::make_shared<tinyxml2::XMLDocument>();
