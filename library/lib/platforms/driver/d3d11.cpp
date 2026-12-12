@@ -473,7 +473,11 @@ void D3D11Context::beginFrame()
 {
     // Wait for the swap chain to signal it's ready for a new frame.
     // This blocks here (before any GPU work) instead of inside Present.
-    if (m_frameLatencyWaitableObject && m_swapInterval > 0)
+    // The waitable object is a semaphore released once per retired Present, so it must be
+    // waited on every frame regardless of swap interval: skipping it while vsync is off lets
+    // the count saturate, after which the wait never blocks again and vsync pacing falls back
+    // to Present blocking on a full queue (extra frames of UI latency).
+    if (m_frameLatencyWaitableObject)
     {
         WaitForSingleObjectEx(m_frameLatencyWaitableObject, 1000, TRUE);
     }
@@ -494,15 +498,11 @@ void D3D11Context::endFrame()
     }
 #endif
 
-    if (m_frameLatencyWaitableObject && m_swapInterval > 0)
-    {
-        // Present(0) with flip-model doesn't tear - DWM composites at vsync!
-        m_swapChain->Present1(0, 0, &presentParameters);
-    }
-    else
-    {
-        m_swapChain->Present1(m_swapInterval, 0, &presentParameters);
-    }
+    // The frame-latency wait in beginFrame() keeps the queue at one frame, so Present returns
+    // promptly. A non-zero interval is required for real vblank pacing: with interval 0 a
+    // swap chain promoted to independent flip (e.g. after a fullscreen tearing stream) is no longer
+    // held to the display refresh rate.
+    m_swapChain->Present1(m_swapInterval, 0, &presentParameters);
 }
 
 void D3D11Context::hitOcclusion()
