@@ -19,6 +19,8 @@
 #include <borealis/core/thread.hpp>
 #include <borealis/platforms/sdl/sdl_video.hpp>
 
+#include <algorithm>
+
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -106,6 +108,9 @@ static void sdlWindowFramebufferSizeCallback(SDL_Window* window, int width, int 
     scaleFactor = D3D11_CONTEXT->getScaleFactor();
     D3D11_CONTEXT->onFramebufferSize(fWidth, fHeight);
 #elif defined(BOREALIS_USE_VULKAN)
+    // Android posts the first surface resize from the UI thread before the render thread has created the context.
+    if (!VULKAN_CONTEXT)
+        return;
     fWidth      = width;
     fHeight     = height;
     scaleFactor = VULKAN_CONTEXT->getScaleFactor();
@@ -250,6 +255,22 @@ bool SDLVideoContext::getPrimaryDisplayBounds(SDL_Rect& bounds, SDL_Rect& usable
 
     const SDL_DisplayID display = SDL_GetPrimaryDisplay();
     return display != 0 && SDL_GetDisplayBounds(display, &bounds) && SDL_GetDisplayUsableBounds(display, &usableBounds);
+}
+
+bool SDLVideoContext::getPrimaryDisplayScale(int& longEdge, float& contentScale)
+{
+    if (!initVideo())
+        return false;
+
+    const SDL_DisplayID display = SDL_GetPrimaryDisplay();
+    SDL_Rect bounds;
+    if (display == 0 || !SDL_GetDisplayBounds(display, &bounds))
+        return false;
+
+    const float scale = SDL_GetDisplayContentScale(display);
+    longEdge          = std::max(bounds.w, bounds.h);
+    contentScale      = scale > 0.0f ? scale : 1.0f;
+    return longEdge > 0;
 }
 
 SDLVideoContext::SDLVideoContext(const std::string& title, uint32_t windowWidth, uint32_t windowHeight, float windowXPos, float windowYPos)

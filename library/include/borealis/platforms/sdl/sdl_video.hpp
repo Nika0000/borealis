@@ -63,6 +63,15 @@ class SDLVideoContext : public VideoContext
      */
     static bool getPrimaryDisplayBounds(SDL_Rect& bounds, SDL_Rect& usableBounds);
 
+    /**
+     * Queries the primary display size and its SDL content scale (1.0 = 96 dpi on desktop, densityDpi / 160 on
+     * Android). Dividing the long edge by the scale gives a density-independent width that tracks the physical size.
+     * @param longEdge long edge of the display bounds in window coordinates
+     * @param contentScale SDL display content scale, always > 0 on success
+     * @return false if SDL or the display could not be queried
+     */
+    static bool getPrimaryDisplayScale(int& longEdge, float& contentScale);
+
     /** Returns the underlying SDL window handle. */
     SDL_Window* getSDLWindow();
 
