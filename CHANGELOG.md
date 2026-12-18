@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.6.0](https://github.com/Nika0000/borealis/compare/v1.5.0...v1.6.0) (2026-12-18)
+
+
+### Features
+
+* add primary display scale query and guard early vulkan resize ([0ffcd7a](https://github.com/Nika0000/borealis/commit/0ffcd7a98a73d92e21374c622d64505d49660a33))
+* improve pointer hover feedback and leave handling ([e1c992b](https://github.com/Nika0000/borealis/commit/e1c992b1f6dcf3f51cd272d995c2db38557dd46b))
+
+
+### Bug Fixes
+
+* guard early application resize and primary display scale handling ([da7c515](https://github.com/Nika0000/borealis/commit/da7c5153b2fe6e0581eb701f5a27cd998961f484))
+* silence unused warning for windowed geometry helper ([3a95d14](https://github.com/Nika0000/borealis/commit/3a95d14324343a61ae37bb897b4b380ea87ef710))
+* update SDL to 3.4.22 and sync android project java glue ([37fb46c](https://github.com/Nika0000/borealis/commit/37fb46c96b04e688b0a8cedc1e451ac430e14656))
+* wait on frame latency object every frame in d3d11 ([bdd5a3b](https://github.com/Nika0000/borealis/commit/bdd5a3bcfecf3be7a26eeb44f37736339f96e0bd))
+
 ## [1.5.0](https://github.com/Nika0000/borealis/compare/v1.4.0...v1.5.0) (2026-12-11)
 
 
