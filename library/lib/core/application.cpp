@@ -899,6 +899,14 @@ void Application::giveFocus(View* view)
     }
 }
 
+void Application::releaseFocus(View* view)
+{
+    if (Application::currentFocus == view)
+        Application::currentFocus = nullptr;
+    if (Application::repetitionOldFocus == view)
+        Application::repetitionOldFocus = nullptr;
+}
+
 bool Application::popActivity(TransitionAnimation animation, const std::function<void(void)>& cb, bool free)
 {
     if (Application::activitiesStack.size() <= 1) // never pop the first activity

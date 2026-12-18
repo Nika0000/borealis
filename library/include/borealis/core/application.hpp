@@ -218,6 +218,12 @@ class Application
      */
     static void giveFocus(View* view);
 
+    /**
+     * Drops every cached focus pointer to a view that is being destroyed.
+     * giveFocus(nullptr) only simulates unfocus and keeps currentFocus set.
+     */
+    static void releaseFocus(View* view);
+
     inline static Style getStyle() { return brls::getStyle(); }
 
     /**
